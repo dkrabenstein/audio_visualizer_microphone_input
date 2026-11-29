@@ -67,19 +67,7 @@ uint32_t CappedWebServer::refused = 0;
 static CappedWebServer server(80);
 
 // ---------------------------------------------------------------- HTTP Handlers
-static void handlePatternBody(AsyncWebServerRequest *req, uint8_t *data,
-                              size_t len, size_t index, size_t total) {
-    static String buf;
-    if (index == 0) buf = "";
-    buf.concat((const char *)data, len);
-    if (index + len != total) return;
-
-    JsonDocument doc;
-    if (deserializeJson(doc, buf)) {
-        req->send(400, "application/json", "{\"error\":\"malformed JSON\"}");
-        return;
-    }
-
+static void handlePattern(AsyncWebServerRequest *req, JsonDocument &doc) {
     if ((doc["abi"] | 0) != EXPR_ABI_VERSION) {
         req->send(400, "application/json", "{\"error\":\"ABI mismatch - reload page\"}");
         return;
@@ -143,31 +131,11 @@ static void handlePatternBody(AsyncWebServerRequest *req, uint8_t *data,
     req->send(200, "application/json", s);
 }
 
-void http_routes_begin() {
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    // Any origin may call the API, because the laptop-hosted page is served from another origin.
-    // That is safe only because every change needs the X-Api-Token header (see api_guard.h): a
-    // stray page can read, but cannot write. The header has to be listed here or browsers refuse
-    // to send it cross-origin.
-    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Headers", "Content-Type, X-Api-Token");
-
-    // First, so it sees every request before the real routes can answer it.
-    api_guard_install(server);
-
-    server.onNotFound([](AsyncWebServerRequest *request) {
-        // While the setup AP is up, unknown hosts (phone connectivity probes) go to the setup page.
-        if (wifi_manager_captive_redirect(request)) return;
-        if (request->method() == HTTP_OPTIONS) {
-            request->send(200);
-        } else {
-            request->send(404);
-        }
-    });
-
+// Pattern slots: upload a program, choose the active one, list the slots.
+static void routes_patterns() {
     // POST /api/pattern
     server.on("/api/pattern", HTTP_POST,
-              reject_empty_body, nullptr, handlePatternBody);
+              reject_empty_body, nullptr, json_body_handler(handlePattern));
 
     // POST /api/select
     server.on("/api/select", HTTP_POST, [](AsyncWebServerRequest *r) {
@@ -180,24 +148,6 @@ void http_routes_begin() {
         }
         g_whiteK = 0;   // picking a pattern or colour ends any white light
         r->send(200, "application/json", "{\"ok\":true}");
-    });
-
-    // POST /api/white   kelvin=2000..6500 (or kelvin=off), form body or query string
-    server.on("/api/white", HTTP_POST, [](AsyncWebServerRequest *r) {
-        String v;
-        if (!get_param(r, "kelvin", v)) { send_error(r, "missing kelvin parameter"); return; }
-        if (v == "off") {
-            g_whiteK = 0;
-            r->send(200, "application/json", "{\"ok\":true,\"kelvin\":null}");
-            return;
-        }
-        int k;
-        if (!parse_whole_number(v.c_str(), WHITE_MIN_K, WHITE_MAX_K, &k)) {
-            send_error(r, String("kelvin must be a whole number ") + WHITE_MIN_K + "-" + WHITE_MAX_K + " or off");
-            return;
-        }
-        g_whiteK = (uint16_t)k;
-        r->send(200, "application/json", String("{\"ok\":true,\"kelvin\":") + k + "}");
     });
 
     // GET /api/slots
@@ -249,7 +199,48 @@ void http_routes_begin() {
         serializeJson(d, s);
         r->send(200, "application/json", s);
     });
+}
 
+// What the lights show: white light, power, brightness.
+static void routes_lights() {
+    // POST /api/white   kelvin=2000..6500 (or kelvin=off), form body or query string
+    server.on("/api/white", HTTP_POST, [](AsyncWebServerRequest *r) {
+        String v;
+        if (!get_param(r, "kelvin", v)) { send_error(r, "missing kelvin parameter"); return; }
+        if (v == "off") {
+            g_whiteK = 0;
+            r->send(200, "application/json", "{\"ok\":true,\"kelvin\":null}");
+            return;
+        }
+        int k;
+        if (!parse_whole_number(v.c_str(), WHITE_MIN_K, WHITE_MAX_K, &k)) {
+            send_error(r, String("kelvin must be a whole number ") + WHITE_MIN_K + "-" + WHITE_MAX_K + " or off");
+            return;
+        }
+        g_whiteK = (uint16_t)k;
+        r->send(200, "application/json", String("{\"ok\":true,\"kelvin\":") + k + "}");
+    });
+
+    // POST /api/power   on=1 or on=0 (form body or query string)
+    server.on("/api/power", HTTP_POST, [](AsyncWebServerRequest *r) {
+        String v;
+        if (!get_param(r, "on", v)) { send_error(r, "missing on parameter"); return; }
+        if (v != "0" && v != "1") { send_error(r, "on must be 0 or 1"); return; }
+        g_lightsOn = (v == "1");
+        r->send(200, "application/json", String("{\"ok\":true,\"on\":") + (g_lightsOn ? "true" : "false") + "}");
+    });
+
+    // POST /api/brightness   value=0..100 (form body or query string)
+    server.on("/api/brightness", HTTP_POST, [](AsyncWebServerRequest *r) {
+        int pct;
+        if (!require_int_param(r, "value", 0, 100, &pct)) return;
+        g_brightnessPct = (uint8_t)pct;
+        r->send(200, "application/json", String("{\"ok\":true,\"value\":") + pct + "}");
+    });
+}
+
+// Read-only health and audio numbers for the Setup tab.
+static void routes_status() {
     // GET /api/status -- health numbers for the Setup tab's Diagnostics panel, read-only.
     // resetReason says why the board last restarted, so a crash can be diagnosed without a USB cable.
     server.on("/api/status", HTTP_GET, [](AsyncWebServerRequest *r) {
@@ -281,23 +272,6 @@ void http_routes_begin() {
         r->send(200, "application/json", s);
     });
 
-    // POST /api/power   on=1 or on=0 (form body or query string)
-    server.on("/api/power", HTTP_POST, [](AsyncWebServerRequest *r) {
-        String v;
-        if (!get_param(r, "on", v)) { send_error(r, "missing on parameter"); return; }
-        if (v != "0" && v != "1") { send_error(r, "on must be 0 or 1"); return; }
-        g_lightsOn = (v == "1");
-        r->send(200, "application/json", String("{\"ok\":true,\"on\":") + (g_lightsOn ? "true" : "false") + "}");
-    });
-
-    // POST /api/brightness   value=0..100 (form body or query string)
-    server.on("/api/brightness", HTTP_POST, [](AsyncWebServerRequest *r) {
-        int pct;
-        if (!require_int_param(r, "value", 0, 100, &pct)) return;
-        g_brightnessPct = (uint8_t)pct;
-        r->send(200, "application/json", String("{\"ok\":true,\"value\":") + pct + "}");
-    });
-
     // GET /api/audio -- latest audio features, read-only. The web UI's live
     // sound meter polls this. Same data the expression VM sees.
     server.on("/api/audio", HTTP_GET, [](AsyncWebServerRequest *r) {
@@ -314,7 +288,10 @@ void http_routes_begin() {
         serializeJson(d, s);
         r->send(200, "application/json", s);
     });
+}
 
+// Microphone tuning: read and change it live, calibrate, save to flash, reset.
+static void routes_mic() {
     // GET /api/tuning -- current mic level settings plus the live per-band level in
     // dBFS ("raw"), so the UI can show each band against its floor.
     server.on("/api/tuning", HTTP_GET, [](AsyncWebServerRequest *r) {
@@ -337,17 +314,7 @@ void http_routes_begin() {
     // Applies live; not saved until POST /api/mic/save.
     server.on("/api/tuning", HTTP_POST,
               reject_empty_body, nullptr,
-              [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
-        static String buf;
-        if (index == 0) buf = "";
-        buf.concat((const char *)data, len);
-        if (index + len != total) return;
-
-        JsonDocument doc;
-        if (deserializeJson(doc, buf)) {
-            req->send(400, "application/json", "{\"error\":\"malformed JSON\"}");
-            return;
-        }
+              json_body_handler([](AsyncWebServerRequest *req, JsonDocument &doc) {
         AudioTuning t;
         audio_tuning_get(&t, nullptr, nullptr);
         JsonArray fl = doc["floors"];
@@ -363,7 +330,7 @@ void http_routes_begin() {
         t.smoothness = doc["smoothness"] | t.smoothness;
         audio_tuning_set(t);   // clamps to safe ranges
         req->send(200, "application/json", "{\"ok\":true}");
-    });
+    }));
 
     // POST /api/mic/calibrate -- ~3 s: make the current room the floor table.
     server.on("/api/mic/calibrate", HTTP_POST, [](AsyncWebServerRequest *r) {
@@ -382,7 +349,10 @@ void http_routes_begin() {
         audio_tuning_reset();
         r->send(200, "application/json", "{\"ok\":true}");
     });
+}
 
+// LED strips: counts and direction, save to flash, reset.
+static void routes_strips() {
     // GET /api/strips -- LED count and direction per strip, plus the limits and the as-built counts.
     server.on("/api/strips", HTTP_GET, [](AsyncWebServerRequest *r) {
         StripConfig c, def;
@@ -407,17 +377,7 @@ void http_routes_begin() {
     // Applies live; not saved until POST /api/leds/save.
     server.on("/api/strips", HTTP_POST,
               reject_empty_body, nullptr,
-              [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
-        static String buf;
-        if (index == 0) buf = "";
-        buf.concat((const char *)data, len);
-        if (index + len != total) return;
-
-        JsonDocument doc;
-        if (deserializeJson(doc, buf)) {
-            req->send(400, "application/json", "{\"error\":\"malformed JSON\"}");
-            return;
-        }
+              json_body_handler([](AsyncWebServerRequest *req, JsonDocument &doc) {
         StripConfig c;
         strip_config_get(&c);
 
@@ -450,7 +410,7 @@ void http_routes_begin() {
         }
         strip_config_set(c);
         req->send(200, "application/json", "{\"ok\":true}");
-    });
+    }));
 
     // POST /api/leds/save -- persist the strip settings to flash.
     server.on("/api/leds/save", HTTP_POST, [](AsyncWebServerRequest *r) {
@@ -463,6 +423,35 @@ void http_routes_begin() {
         strip_config_reset();
         r->send(200, "application/json", "{\"ok\":true}");
     });
+}
+
+void http_routes_begin() {
+    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Origin", "*");
+    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    // Any origin may call the API, because the laptop-hosted page is served from another origin.
+    // That is safe only because every change needs the X-Api-Token header (see api_guard.h): a
+    // stray page can read, but cannot write. The header has to be listed here or browsers refuse
+    // to send it cross-origin.
+    DefaultHeaders::Instance().addHeader("Access-Control-Allow-Headers", "Content-Type, X-Api-Token");
+
+    // First, so it sees every request before the real routes can answer it.
+    api_guard_install(server);
+
+    server.onNotFound([](AsyncWebServerRequest *request) {
+        // While the setup AP is up, unknown hosts (phone connectivity probes) go to the setup page.
+        if (wifi_manager_captive_redirect(request)) return;
+        if (request->method() == HTTP_OPTIONS) {
+            request->send(200);
+        } else {
+            request->send(404);
+        }
+    });
+
+    routes_patterns();
+    routes_lights();
+    routes_status();
+    routes_mic();
+    routes_strips();
 
     // POST /api/auth -- changes nothing. It is a POST, so the API guard only lets it through with
     // the right token; the web page calls it after a pairing link to check that the token works.

@@ -1,5 +1,10 @@
 // json_body.h -- shared by the POST routes that read a JSON body (/api/pattern, /api/tuning, /api/strips, /api/wifi).
 //
+// Register such a route like this: the handler gets the parsed JSON, and never sees chunks, buffers or parse errors.
+//
+//     server.on("/api/x", HTTP_POST, reject_empty_body, nullptr,
+//               json_body_handler([](AsyncWebServerRequest *req, JsonDocument &doc) { ... req->send(...); }));
+//
 // Those routes do their work, and answer, inside the body callback, which the web server only calls when the request
 // actually has a body. So the "request complete" handler would normally be empty. With an empty body the callback never
 // runs, nothing answers, and the board closes the connection after about 3.5 s. Use this as the handler instead:
@@ -7,6 +12,9 @@
 
 #pragma once
 #include <ESPAsyncWebServer.h>
+#include <ArduinoJson.h>
+#include <functional>
+#include <memory>
 #include "net/param_parse.h"
 
 // ---- Form / query parameters (the small POST routes: /api/select, /api/white, /api/power, /api/brightness) ----
@@ -39,4 +47,25 @@ static inline bool require_int_param(AsyncWebServerRequest *r, const char *name,
 
 static inline void reject_empty_body(AsyncWebServerRequest *r) {
     if (r->contentLength() == 0) r->send(400, "application/json", "{\"error\":\"empty body\"}");
+}
+
+// The body of a request arrives in chunks. This collects them, and once the last one is in, parses the JSON and calls
+// `fn` with it; a body that is not valid JSON is answered with 400 "malformed JSON" without calling `fn`. `fn` answers
+// the request itself. Each route gets its own buffer (one per call of this function), kept for the life of the server.
+typedef std::function<void(AsyncWebServerRequest *, JsonDocument &)> JsonBodyFn;
+
+static inline ArBodyHandlerFunction json_body_handler(JsonBodyFn fn) {
+    auto buf = std::make_shared<String>();
+    return [buf, fn](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
+        if (index == 0) *buf = "";
+        buf->concat((const char *)data, len);
+        if (index + len != total) return;
+
+        JsonDocument doc;
+        if (deserializeJson(doc, *buf)) {
+            send_error(req, "malformed JSON");
+            return;
+        }
+        fn(req, doc);
+    };
 }
