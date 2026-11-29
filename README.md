@@ -65,15 +65,9 @@ spectrum bars (tested)
 bass bloom (tested)
 .55 + 12*sat(bass*level*.5)*tri(x)
 
-- http_routes_begin() is still one 335-line function.
-- JSON body handling: the same buffer-and-parse code is copied in 4 places, in http_routes.cpp and wifi_manager.cpp.
-- wifi_manager.cpp at 422 lines and tabs.js at 586 lines are the next largest files.
-- The four LED buffers are still four copies of the same code.
-do this refactoring
-
-push to online
-
-/clear
+Gaps that matter more than refactoring
+- Hardware check: the route split, JSON handler and LED buffer changes have only been built, not run on the board. This is the most important open item.
+- Browser check: the split page hasn't been tried in a real browser against the board. I don't have a board right now. Is there a way to do this?
 
 Update main to relect the online version. Make a new branch from main called feature/independent-strips and checkout the branch. Push the branch to online and set it as the upstream branch.
 
