@@ -5,8 +5,8 @@
 #   web       JavaScript tests: compiler, preview vs firmware VM, random programs, the web page in jsdom, the dev server
 #   firmware  the real firmware still compiles for the ESP32-S3 (the tests above only build the logic on the host)
 #
-# Not run here: test/hardware/test_board.js, which needs the physical board. Run it by hand after firmware
-# changes:  VIZ_PORT=COM3 node test/hardware/test_board.js
+# Not run here: the on-board tests in test/hardware/, which need the physical board. They have their own workflow,
+# hardware.yml, which runs on a self-hosted runner next to the board (by hand, and on pushes to main).
 name: tests
 
 on:

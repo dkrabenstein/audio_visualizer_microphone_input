@@ -1,0 +1,68 @@
+# Runs the on-board tests (test/hardware/) against the real board.
+#
+# GitHub's own runners have no board, so this needs a SELF-HOSTED runner: a PC on the same network as the board
+# (and plugged into it over USB, if you want the reboot checks), registered with the label "board".
+#   Settings > Actions > Runners > New self-hosted runner, then add the label "board" when configuring it.
+# The runner needs Node 24 and Git (with Git Bash) installed.
+#
+# Triggers: started by hand (Actions tab > hardware > Run workflow), and on every push to main.
+# It deliberately does NOT run on pull requests: this repository is public, and a pull request from a fork would
+# otherwise run its own code on your PC and your network.
+#
+# Setup, once, in Settings > Secrets and variables > Actions:
+#   secret    API_TOKEN   the same value as API_TOKEN in include/secrets.h (the tests send it to the board)
+#   variable  VIZ_BOARD   optional: the board's address, if it is not the upload_port IP in platformio.ini
+#   variable  VIZ_PORT    optional: the board's serial port (e.g. COM3). Without it the reboot / flash-persistence
+#                         checks in test_board.js are skipped, and the run says so.
+#
+# The board must already be running the current firmware (flash it first: pio run -t upload, or -e ota).
+# Not run here: test_udp_audio.js, which needs a special build (-DAUDIO_USE_UDP) flashed first.
+name: hardware
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+# Only one run at a time may use the board.
+concurrency:
+  group: hardware-board
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  board:
+    name: On-board tests
+    runs-on: [self-hosted, board]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Empty values are treated as "not set" by the tests.
+      VIZ_BOARD: ${{ vars.VIZ_BOARD }}
+      VIZ_PORT: ${{ vars.VIZ_PORT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # include/secrets.h is gitignored. The tests only read API_TOKEN from it. The value goes through an
+      # environment variable, not into the script text, so it is never echoed in the log.
+      - name: Write include/secrets.h
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}
+        run: |
+          test -n "$API_TOKEN" || { echo "secret API_TOKEN is not set"; exit 1; }
+          printf '#pragma once\n#define API_TOKEN "%s"\n' "$API_TOKEN" > include/secrets.h
+      - name: API and guard tests
+        run: node test/hardware/test_board_api.js
+      - name: Board tests (guard, flash saving, reboot)
+        run: node test/hardware/test_board.js
+      - name: Remove secrets.h
+        if: always()
+        run: rm -f include/secrets.h
