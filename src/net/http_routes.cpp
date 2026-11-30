@@ -137,29 +137,45 @@ static void routes_patterns() {
     server.on("/api/pattern", HTTP_POST,
               reject_empty_body, nullptr, json_body_handler(handlePattern));
 
-    // POST /api/select
+    // POST /api/select   slot=0..15, and optionally strip=0..3 (left out: every strip)
     server.on("/api/select", HTTP_POST, [](AsyncWebServerRequest *r) {
         // Strict whole number in range: the range check happens before the cast to a byte, so 256 cannot wrap to 0.
         int slot;
         if (!require_int_param(r, "slot", 0, NUM_SLOTS - 1, &slot)) return;
-        if (!ram_store_activate((uint8_t)slot)) {
+        uint8_t mask;
+        if (!require_strip_mask(r, &mask)) return;
+        if (!ram_store_activate(mask, (uint8_t)slot)) {
             send_error(r, "invalid slot index");   // the page matches this text to re-upload presets after a reboot
             return;
         }
-        g_whiteK = 0;   // picking a pattern or colour ends any white light
+        for (int s = 0; s < NUM_STRIPS; s++) if (strip_in_mask(mask, s)) g_whiteK[s] = 0;   // a pattern ends white light
         r->send(200, "application/json", "{\"ok\":true}");
     });
 
     // GET /api/slots
     server.on("/api/slots", HTTP_GET, [](AsyncWebServerRequest *r) {
         JsonDocument d;
-        d["active"] = ram_store_activeSlot();
+        // `active`, `white` and `on` are one value while the strips agree (null when they differ; `on` is true if
+        // any strip is on), so a page that does not know about separate strips still reads sensible values.
+        // `strips` has each strip's own.
+        uint8_t activeNow[NUM_STRIPS];
+        uint16_t whiteNow[NUM_STRIPS];
+        bool onNow[NUM_STRIPS];
+        bool anyOn = false;
+        for (int s = 0; s < NUM_STRIPS; s++) {
+            activeNow[s] = ram_store_activeSlot(s);
+            whiteNow[s] = g_whiteK[s];   // read once: the same value is used for every field below
+            onNow[s] = g_stripOn[s];
+            anyOn = anyOn || onNow[s];
+        }
+        uint8_t commonActive;
+        if (strips_agree(activeNow, &commonActive)) d["active"] = commonActive; else d["active"] = nullptr;
         d["fps"] = g_fps;
         d["evalUs"] = g_evalUs;
         d["frames"] = g_frames;        // advances every rendered frame; a stuck value means rendering stalled
         d["stage"]  = g_renderStage;   // where the render task is: see g_renderStage
-        const uint16_t wk = g_whiteK;
-        if (wk) {
+        uint16_t wk = 0;
+        if (strips_agree(whiteNow, &wk) && wk) {
             d["white"] = wk;   // active white light's colour temperature (K)
             const CRGB w = kelvinToRGB(wk);
             JsonArray rgb = d["whiteRgb"].to<JsonArray>();   // the exact colour being shown
@@ -172,7 +188,15 @@ static void routes_patterns() {
         d["level"] = af.level;  // latest audio level; 0 = silence / no input
         d["source"] = audio_source_kind() == AUDIO_SRC_MIC ? "mic" : "udp";
         d["brightness"] = g_brightnessPct;
-        d["on"] = (bool)g_lightsOn;   // cast: ArduinoJson would serialise a volatile bool as 0/1
+        d["on"] = anyOn;
+
+        JsonArray perStrip = d["strips"].to<JsonArray>();
+        for (int s = 0; s < NUM_STRIPS; s++) {
+            JsonObject o = perStrip.add<JsonObject>();
+            o["active"] = activeNow[s];
+            o["on"] = onNow[s];
+            if (whiteNow[s]) o["white"] = whiteNow[s]; else o["white"] = nullptr;
+        }
 
         StripConfig sc;
         strip_config_get(&sc);
@@ -203,31 +227,33 @@ static void routes_patterns() {
 
 // What the lights show: white light, power, brightness.
 static void routes_lights() {
-    // POST /api/white   kelvin=2000..6500 (or kelvin=off), form body or query string
+    // POST /api/white   kelvin=2000..6500 (or kelvin=off), optionally strip=0..3 (left out: every strip);
+    // form body or query string
     server.on("/api/white", HTTP_POST, [](AsyncWebServerRequest *r) {
         String v;
         if (!get_param(r, "kelvin", v)) { send_error(r, "missing kelvin parameter"); return; }
-        if (v == "off") {
-            g_whiteK = 0;
-            r->send(200, "application/json", "{\"ok\":true,\"kelvin\":null}");
-            return;
-        }
-        int k;
-        if (!parse_whole_number(v.c_str(), WHITE_MIN_K, WHITE_MAX_K, &k)) {
+        int k = 0;   // 0 = off
+        if (v != "off" && !parse_whole_number(v.c_str(), WHITE_MIN_K, WHITE_MAX_K, &k)) {
             send_error(r, String("kelvin must be a whole number ") + WHITE_MIN_K + "-" + WHITE_MAX_K + " or off");
             return;
         }
-        g_whiteK = (uint16_t)k;
-        r->send(200, "application/json", String("{\"ok\":true,\"kelvin\":") + k + "}");
+        uint8_t mask;
+        if (!require_strip_mask(r, &mask)) return;
+        for (int s = 0; s < NUM_STRIPS; s++) if (strip_in_mask(mask, s)) g_whiteK[s] = (uint16_t)k;
+        r->send(200, "application/json", k ? String("{\"ok\":true,\"kelvin\":") + k + "}"
+                                           : String("{\"ok\":true,\"kelvin\":null}"));
     });
 
-    // POST /api/power   on=1 or on=0 (form body or query string)
+    // POST /api/power   on=1 or on=0, optionally strip=0..3 (left out: every strip); form body or query string
     server.on("/api/power", HTTP_POST, [](AsyncWebServerRequest *r) {
         String v;
         if (!get_param(r, "on", v)) { send_error(r, "missing on parameter"); return; }
         if (v != "0" && v != "1") { send_error(r, "on must be 0 or 1"); return; }
-        g_lightsOn = (v == "1");
-        r->send(200, "application/json", String("{\"ok\":true,\"on\":") + (g_lightsOn ? "true" : "false") + "}");
+        uint8_t mask;
+        if (!require_strip_mask(r, &mask)) return;
+        const bool on = (v == "1");
+        for (int s = 0; s < NUM_STRIPS; s++) if (strip_in_mask(mask, s)) g_stripOn[s] = on;
+        r->send(200, "application/json", String("{\"ok\":true,\"on\":") + (on ? "true" : "false") + "}");
     });
 
     // POST /api/brightness   value=0..100 (form body or query string)

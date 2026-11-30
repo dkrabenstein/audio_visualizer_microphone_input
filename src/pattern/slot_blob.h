@@ -1,7 +1,7 @@
 // slot_blob.h -- the byte layout of one pattern slot as stored in flash (NVS), and the checks applied when reading it
 // back. Pure logic (no Arduino), so the native tests can feed it corrupt data.
 //
-// Each slot is one blob in NVS namespace "slots", key "s<N>":
+// Each slot is one blob in NVS namespace "slots2" (see slot_store.cpp), key "s<N>":
 //   [0] version  [1] op count  [2..33] name (32 bytes)  [34..] count x { op (1 byte), arg (float32, little-endian) }
 // Ops are packed without the struct's padding, so a typical pattern is a few hundred bytes. The default NVS partition
 // is 20 KB; 16 slots at the worst case of 64 ops (~350 B each) still fit.
