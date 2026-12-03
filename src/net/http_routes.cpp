@@ -479,6 +479,14 @@ void http_routes_begin() {
     routes_mic();
     routes_strips();
 
+    // POST /api/reboot -- restarts the board. A POST, so the API guard only lets it through with the right
+    // token. The restart runs in its own short-lived task a moment later, so this reply is sent first and the
+    // render task is never blocked. Saved settings (NVS) are written synchronously and survive; live ones do not.
+    server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest *r) {
+        r->send(200, "application/json", "{\"ok\":true}");
+        xTaskCreate([](void *) { vTaskDelay(pdMS_TO_TICKS(300)); ESP.restart(); }, "reboot", 2048, nullptr, 1, nullptr);
+    });
+
     // POST /api/auth -- changes nothing. It is a POST, so the API guard only lets it through with
     // the right token; the web page calls it after a pairing link to check that the token works.
     server.on("/api/auth", HTTP_POST, [](AsyncWebServerRequest *r) {

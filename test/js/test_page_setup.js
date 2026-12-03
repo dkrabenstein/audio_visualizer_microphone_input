@@ -303,5 +303,66 @@ const TUNING = { floors: [-78, -80, -84, -86, -85, -89, -92, -95], margin: 5, mi
     p.close();
   });
 
+  const STATUS = up => json({ uptimeS: up, resetReason: 'x', abnormalReset: false, freeHeap: 1, minFreeHeap: 1, wifiConnected: false, refused: 0 });
+
+  await t.test('Diagnostics: Reboot board posts once, then says "reboot successful" in green when the board has restarted', async () => {
+    let rebooted = false, clock = 500;   // uptime before the reboot
+    const p = await loadPage({ routes: { 'GET /api/status': () => STATUS(rebooted ? 2 : clock),
+                                         'POST /api/reboot': () => { rebooted = true; return json({ ok: true }); } } });
+    await openSetup(p);
+    const btn = p.$('#diag-reboot');
+    t.eq(btn && btn.textContent, 'Reboot board', 'button label');
+    t.ok(p.$('#diag-panel').contains(btn), 'the button is inside the Diagnostics panel');
+    t.eq(p.to('/api/reboot', 'POST').length, 0, 'nothing is sent until it is clicked');
+    await p.click('#diag-reboot');
+    t.eq(p.to('/api/reboot', 'POST').length, 1, 'one POST /api/reboot');
+    await p.tick(3000);
+    t.eq(p.text('#diag-status'), 'reboot successful', 'message');
+    t.eq(p.$('#diag-status').style.color, 'var(--ok)', 'in green');
+    t.eq(btn.disabled, false, 'the button can be used again');
+    p.close();
+  });
+
+  await t.test('Diagnostics: "reboot successful" also when the board is seen going down and coming back', async () => {
+    let down = 0;   // how many status requests still fail after the reboot is accepted
+    const p = await loadPage({ routes: { 'GET /api/status': () => down > 0 ? (down--, null) : STATUS(900),
+                                         'POST /api/reboot': () => { down = 3; return json({ ok: true }); } } });
+    await openSetup(p);
+    await p.click('#diag-reboot');
+    await p.tick(6000);
+    t.eq(p.text('#diag-status'), 'reboot successful', 'message');
+    p.close();
+  });
+
+  await t.test('Diagnostics: a refused reboot says "reboot failed" in red', async () => {
+    const p = await loadPage({ routes: { 'GET /api/status': () => STATUS(500), 'POST /api/reboot': () => json({ error: 'busy' }, 500) } });
+    await openSetup(p);
+    await p.click('#diag-reboot');
+    await p.tick(1000);
+    t.eq(p.text('#diag-status'), 'reboot failed', 'message');
+    t.eq(p.$('#diag-status').style.color, 'var(--err)', 'in red');
+    t.eq(p.$('#diag-reboot').disabled, false, 'the button can be used again');
+    p.close();
+  });
+
+  await t.test('Diagnostics: an unreachable board says "reboot failed"', async () => {
+    const p = await loadPage({ routes: { 'GET /api/status': () => null, 'POST /api/reboot': () => null } });
+    await openSetup(p);
+    await p.click('#diag-reboot');
+    await p.tick(1000);
+    t.eq(p.text('#diag-status'), 'reboot failed', 'message');
+    p.close();
+  });
+
+  await t.test('Diagnostics: a board that accepts the reboot but never restarts says "reboot failed" after about a minute', async () => {
+    const p = await loadPage({ routes: { 'GET /api/status': () => STATUS(Math.round(Date.now() / 1000) % 100000 + 100000), 'POST /api/reboot': () => json({ ok: true }) } });
+    await openSetup(p);
+    await p.click('#diag-reboot');
+    await p.tick(70000);
+    t.eq(p.text('#diag-status'), 'reboot failed', 'message');
+    t.eq(p.$('#diag-status').style.color, 'var(--err)', 'in red');
+    p.close();
+  });
+
   t.done();
 })();
