@@ -47,10 +47,14 @@ async function reboot() {
   // whole seconds, so allow 1.2 s of rounding.
   const before = (await get('/api/status')).json;
   const t0 = Date.now();
+  let usbDone = false;
   if (PORT) {
     const r = spawnSync(py, [esptool, '--chip', 'esp32s3', '--port', PORT, '--after', 'hard_reset', 'read_mac'], { encoding: 'utf8' });
-    if (r.status !== 0) throw new Error('could not reset the board over ' + PORT + ': ' + (r.stderr || r.error));
-  } else {
+    usbDone = r.status === 0;
+    // VIZ_PORT may be set while the cable is not plugged in (a CI variable, say): fall back to the network.
+    if (!usbDone) console.log('note: USB reset over ' + PORT + ' failed (' + ((r.stderr || r.stdout || String(r.error || '')).trim().split('\n').pop() || 'no output') + '); using POST /api/reboot instead');
+  }
+  if (!usbDone) {
     const r = await post('/api/reboot');
     if (r.status !== 200) throw new Error('POST /api/reboot answered ' + r.status + ' (is the board running firmware with that route?)');
   }

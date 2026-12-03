@@ -70,6 +70,9 @@ jobs:
           API_TOKEN: ${{ secrets.API_TOKEN }}
           OTA_PASSWORD: ${{ secrets.OTA_PASSWORD }}
         run: |
+          # A stray CR/LF (easy to paste into a secret) would end up inside the string literal, so drop them.
+          API_TOKEN=$(printf '%s' "$API_TOKEN" | tr -d '\r\n')
+          OTA_PASSWORD=$(printf '%s' "$OTA_PASSWORD" | tr -d '\r\n')
           test -n "$API_TOKEN" || { echo "secret API_TOKEN is not set"; exit 1; }
           test -n "$OTA_PASSWORD" || { echo "secret OTA_PASSWORD is not set"; exit 1; }
           printf '#pragma once\n#define OTA_PASSWORD "%s"\n#define API_TOKEN "%s"\n' "$OTA_PASSWORD" "$API_TOKEN" > include/secrets.h
