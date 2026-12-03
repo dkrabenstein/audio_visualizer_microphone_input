@@ -1,7 +1,7 @@
 # Runs the on-board tests (test/hardware/) against the real board.
 #
 # GitHub's own runners have no board, so this needs a SELF-HOSTED runner: a PC on the same network as the board
-# (and plugged into it over USB, if you want the reboot checks), registered with the label "board".
+# (USB is optional), registered with the label "board".
 #   Settings > Actions > Runners > New self-hosted runner, then add the label "board" when configuring it.
 # The runner needs Node 24 and Git (with Git Bash) installed.
 #
@@ -12,8 +12,8 @@
 # Setup, once, in Settings > Secrets and variables > Actions:
 #   secret    API_TOKEN   the same value as API_TOKEN in include/secrets.h (the tests send it to the board)
 #   variable  VIZ_BOARD   optional: the board's address, if it is not the upload_port IP in platformio.ini
-#   variable  VIZ_PORT    optional: the board's serial port (e.g. COM3). Without it the reboot / flash-persistence
-#                         checks in test_board.js are skipped, and the run says so.
+#   variable  VIZ_PORT    optional: the board's serial port (e.g. COM3). With it the reboot / flash-persistence
+#                         checks reset the board over USB; without it they restart it with POST /api/reboot.
 #
 # The board must already be running the current firmware (flash it first: pio run -t upload, or -e ota).
 # Not run here: test_udp_audio.js, which needs a special build (-DAUDIO_USE_UDP) flashed first.

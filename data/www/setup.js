@@ -370,6 +370,43 @@
     } catch (e) { box.textContent = 'board not reachable'; }
     finally { clearTimeout(to); }
   }
+  // Reboot button. "reboot successful" is shown only once the board is seen to have restarted (its uptime
+  // dropped, or it went unreachable and came back); a refused request, or a board that does not come back
+  // within about a minute, is "reboot failed".
+  var rebootBtn = document.getElementById('diag-reboot'), rebootMsg = document.getElementById('diag-status');
+  function rebootSay(m, color) { rebootMsg.textContent = m; rebootMsg.style.color = color; }
+  async function uptimeNow() {
+    var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 1500);
+    try {
+      var r = await fetch(base() + '/api/status', { signal: ctl.signal });
+      return r.ok ? (await r.json()).uptimeS : null;
+    } catch (e) { return null; }
+    finally { clearTimeout(to); }
+  }
+  rebootBtn.addEventListener('click', async function () {
+    if (rebootBtn.disabled) return;
+    rebootBtn.disabled = true;
+    rebootSay('rebooting…', 'var(--dim)');
+    try {
+      var before = await uptimeNow(), t0 = Date.now();
+      var r = await fetch(base() + '/api/reboot', { method: 'POST' });   // the page's fetch adds the API token
+      if (!r.ok) { rebootSay('reboot failed', 'var(--err)'); return; }
+      var sawDown = false;
+      for (var i = 0; i < 120; i++) {
+        await new Promise(function (res) { setTimeout(res, 500); });
+        var up = await uptimeNow();
+        if (up === null) { sawDown = true; continue; }
+        // uptimeS is whole seconds, so allow 1.5 s of rounding before calling it "still the same run"
+        if (sawDown || before === null || up < before + (Date.now() - t0) / 1000 - 1.5) {
+          rebootSay('reboot successful', 'var(--ok)');
+          refresh();
+          return;
+        }
+      }
+      rebootSay('reboot failed', 'var(--err)');
+    } catch (e) { rebootSay('reboot failed', 'var(--err)'); }
+    finally { rebootBtn.disabled = false; }
+  });
   setInterval(refresh, 3000);
   setTimeout(refresh, 400);
   document.querySelectorAll('[data-tab="setup"], [data-go="setup"]').forEach(function (b) {

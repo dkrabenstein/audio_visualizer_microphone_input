@@ -1,10 +1,10 @@
 // On-board tests: run against the REAL ESP32 (not part of run_all.js, which needs no hardware).
 //
 //   VIZ_PORT=COM3 node test/hardware/test_board.js         (board on Wi-Fi and plugged in over USB)
-//   node test/hardware/test_board.js                       (no USB: the reboot / NVS-persistence part is skipped)
+//   node test/hardware/test_board.js                       (no USB: the board is restarted with POST /api/reboot)
 //
 // Environment: VIZ_BOARD  address of the board (default: the upload_port IP in platformio.ini)
-//              VIZ_PORT   serial port, used only to reset the board between steps
+//              VIZ_PORT   serial port; if given, the board is reset over USB between steps, otherwise POST /api/reboot
 //
 // What it covers
 //   API guard (src/net/api_guard.cpp): reads open, POSTs refused without / with a wrong token, accepted with the
@@ -37,7 +37,7 @@ const near = (a, b, eps = 1e-3) => a.length === b.length && a.every((v, i) => Ma
 const sameStrips = (a, b) => JSON.stringify(a.counts) === JSON.stringify(b.counts) && JSON.stringify(a.reversed) === JSON.stringify(b.reversed);
 const sameTuning = (a, b) => near(a.floors, b.floors) && Math.abs(a.margin - b.margin) < 1e-3 && Math.abs(a.minCeil - b.minCeil) < 1e-3 && Math.abs(a.smoothness - b.smoothness) < 1e-3;
 
-// ---- reboot over USB (the same reset line "pio run -t upload" uses)
+// ---- reboot: over USB if VIZ_PORT is given (the same reset line "pio run -t upload" uses), else POST /api/reboot
 const py = path.join(os.homedir(), '.platformio', 'penv', 'Scripts', 'python.exe');
 const esptool = path.join(os.homedir(), '.platformio', 'packages', 'tool-esptoolpy', 'esptool.py');
 async function reboot() {
@@ -47,8 +47,13 @@ async function reboot() {
   // whole seconds, so allow 1.2 s of rounding.
   const before = (await get('/api/status')).json;
   const t0 = Date.now();
-  const r = spawnSync(py, [esptool, '--chip', 'esp32s3', '--port', PORT, '--after', 'hard_reset', 'read_mac'], { encoding: 'utf8' });
-  if (r.status !== 0) throw new Error('could not reset the board over ' + PORT + ': ' + (r.stderr || r.error));
+  if (PORT) {
+    const r = spawnSync(py, [esptool, '--chip', 'esp32s3', '--port', PORT, '--after', 'hard_reset', 'read_mac'], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error('could not reset the board over ' + PORT + ': ' + (r.stderr || r.error));
+  } else {
+    const r = await post('/api/reboot');
+    if (r.status !== 200) throw new Error('POST /api/reboot answered ' + r.status + ' (is the board running firmware with that route?)');
+  }
   let sawDown = false;
   for (let i = 0; i < 300; i++) {                       // up to ~90 s: Wi-Fi can be slower than usual
     await sleep(300);
@@ -65,7 +70,7 @@ async function reboot() {
   if (start.status !== 200) { console.log('FAIL: the board at ' + HOST + ' does not answer (status ' + start.status + ')'); process.exit(1); }
   const originalStrips = await readStrips();
   const originalTuning = await readTuning();
-  console.log('board ' + HOST + ' answers; strips ' + JSON.stringify(originalStrips.counts) + ', ' + (PORT ? 'reset over ' + PORT : 'no USB port given (no reset tests)'));
+  console.log('board ' + HOST + ' answers; strips ' + JSON.stringify(originalStrips.counts) + ', ' + (PORT ? 'reset over ' + PORT : 'restart with POST /api/reboot'));
 
   try {
     // =================================================================== API guard
@@ -162,9 +167,7 @@ async function reboot() {
     });
 
     // =================================================================== NVS persistence (needs a reset)
-    if (!PORT) {
-      console.log('SKIP: no VIZ_PORT given, so the reboot / NVS-persistence checks were not run');
-    } else {
+    {
       const testStrips = { counts: [30, 2, 3, 4], reversed: [true, false, true, false] };
       const testTuning = { floors: [-100, -99, -98, -97, -96, -95, -94, -93], margin: 7, minCeil: -60, smoothness: 70 };
 
@@ -216,7 +219,7 @@ async function reboot() {
     const ok3 = (await post('/api/leds/save')).status === 200;
     const ok4 = (await post('/api/mic/save')).status === 200;
     t.ok(ok1 && ok2 && ok3 && ok4, 'the original settings were re-applied and saved');
-    if (PORT) { try { await reboot(); } catch (e) { t.ok(false, String(e)); } }
+    { try { await reboot(); } catch (e) { t.ok(false, String(e)); } }
     t.ok(sameStrips(await readStrips(), originalStrips), 'FINAL: strips are as they were at the start: ' + JSON.stringify((await readStrips()).counts));
     t.ok(sameTuning(await readTuning(), originalTuning), 'FINAL: tuning is as it was at the start');
     t.eq((await get('/api/status')).json.abnormalReset, false, 'FINAL: the board never crashed during the tests');
