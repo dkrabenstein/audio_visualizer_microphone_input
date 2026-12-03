@@ -21,12 +21,9 @@
 // (MAX_MILLIAMPS above) still applies on top of this.
 #define MAX_BRIGHTNESS 160
 
-static DRAM_ATTR CRGB leds0[STRIP_MAX_LEDS];
-static DRAM_ATTR CRGB leds1[STRIP_MAX_LEDS];
-static DRAM_ATTR CRGB leds2[STRIP_MAX_LEDS];
-static DRAM_ATTR CRGB leds3[STRIP_MAX_LEDS];
-
-static CRGB* const stripBuffers[NUM_STRIPS] = { leds0, leds1, leds2, leds3 };
+// One frame buffer per strip, each STRIP_MAX_LEDS long, in internal RAM (DRAM_ATTR) because FastLED's RMT interrupt
+// reads them. Strip s is g_leds[s]; how many of its LEDs are driven is set at runtime (strip_config.h).
+static DRAM_ATTR CRGB g_leds[NUM_STRIPS][STRIP_MAX_LEDS];
 
 // FastLED's controller for each strip, and how many LEDs it is currently sending.
 // Only the render task touches these after setup().
@@ -74,7 +71,7 @@ static void renderTask(void *) {
         for (int s = 0; s < NUM_STRIPS; s++) {
             c.idx = (float)s;
             const uint16_t count = sc.count[s];
-            CRGB* strip = stripBuffers[s];
+            CRGB* strip = g_leds[s];
 
             // Growing: start sending the extra LEDs this frame (they are rendered just below).
             if (count > g_outCount[s]) {
@@ -115,7 +112,7 @@ static void renderTask(void *) {
         // Now that the blacked-out tail has been sent, stop driving it.
         for (int s = 0; s < NUM_STRIPS; s++) {
             if (g_outCount[s] > sc.count[s]) {
-                g_ctrl[s]->setLeds(stripBuffers[s], sc.count[s]);
+                g_ctrl[s]->setLeds(g_leds[s], sc.count[s]);
                 g_outCount[s] = sc.count[s];
             }
         }
@@ -132,15 +129,22 @@ static void renderTask(void *) {
     }
 }
 
+// FastLED takes the data pin as a template argument, so it must be a compile-time constant: that is why there is one
+// call per strip in render_init() and not a loop. The pins themselves are in pins.h.
+template <uint8_t PIN>
+static CLEDController* addStrip(int strip, uint16_t count) {
+    return &FastLED.addLeds<WS2812B, PIN, GRB>(g_leds[strip], count);
+}
+
 void render_init() {
     // Saved strip settings (LED counts), if any, must be known before the strips are created.
     strip_config_load();
     StripConfig sc;
     strip_config_get(&sc);
-    g_ctrl[0] = &FastLED.addLeds<WS2812B, PIN_LED0, GRB>(leds0, sc.count[0]);
-    g_ctrl[1] = &FastLED.addLeds<WS2812B, PIN_LED1, GRB>(leds1, sc.count[1]);
-    g_ctrl[2] = &FastLED.addLeds<WS2812B, PIN_LED2, GRB>(leds2, sc.count[2]);
-    g_ctrl[3] = &FastLED.addLeds<WS2812B, PIN_LED3, GRB>(leds3, sc.count[3]);
+    g_ctrl[0] = addStrip<PIN_LED0>(0, sc.count[0]);
+    g_ctrl[1] = addStrip<PIN_LED1>(1, sc.count[1]);
+    g_ctrl[2] = addStrip<PIN_LED2>(2, sc.count[2]);
+    g_ctrl[3] = addStrip<PIN_LED3>(3, sc.count[3]);
     for (int s = 0; s < NUM_STRIPS; s++) g_outCount[s] = sc.count[s];
     FastLED.setMaxPowerInVoltsAndMilliamps(5, MAX_MILLIAMPS);
     FastLED.setBrightness(160);

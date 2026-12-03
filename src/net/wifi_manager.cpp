@@ -376,14 +376,7 @@ void wifi_manager_register_routes(AsyncWebServer &server) {
     // the background. Poll GET /api/wifi for "trying" -> "connected" (or back to "ap" with an error).
     server.on("/api/wifi", HTTP_POST,
               reject_empty_body, nullptr,
-              [](AsyncWebServerRequest *req, uint8_t *data, size_t len, size_t index, size_t total) {
-        static String buf;
-        if (index == 0) buf = "";
-        buf.concat((const char *)data, len);
-        if (index + len != total) return;
-
-        JsonDocument doc;
-        if (deserializeJson(doc, buf)) { sendError(req, 400, "malformed JSON"); return; }
+              json_body_handler([](AsyncWebServerRequest *req, JsonDocument &doc) {
         const String ssid = doc["ssid"] | "";
         const String pass = doc["password"] | "";
         if (ssid.length() < 1 || ssid.length() > 32) { sendError(req, 400, "network name must be 1-32 characters"); return; }
@@ -401,7 +394,7 @@ void wifi_manager_register_routes(AsyncWebServer &server) {
         g_pendingFlag = true;
         portEXIT_CRITICAL(&g_mux);
         req->send(200, "application/json", "{\"ok\":true}");
-    });
+    }));
 }
 
 bool wifi_manager_captive_redirect(AsyncWebServerRequest *request) {
