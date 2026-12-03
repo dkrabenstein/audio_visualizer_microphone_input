@@ -1,0 +1,103 @@
+# Flashes the code being tested onto the real board over Wi-Fi, then runs the on-board tests (test/hardware/).
+#
+# GitHub's own runners have no board, so this needs a SELF-HOSTED runner: a PC on the same network as the board,
+# registered with the label "board".
+#   Settings > Actions > Runners > New self-hosted runner, then add the label "board" when configuring it.
+# The runner needs Node 24, Git (with Git Bash) and PlatformIO (`pio` on the PATH of the runner service).
+#
+# Triggers
+#   - by hand (Actions tab > hardware > Run workflow), and on every push to main;
+#   - on pull requests from branches of THIS repository, so the board is tested before merging. Pull requests from
+#     forks are skipped (see the `if:` on the job). This repository is public, and a fork's pull request would
+#     otherwise run its own code on your PC and your network. GitHub also holds back secrets from fork runs, but
+#     the self-hosted runner itself must never see that code. As a second guard, set Settings > Actions > General >
+#     "Fork pull request workflows" to require approval for all outside collaborators.
+#   A run leaves the board running the code it just tested (a pull request run puts the pull request's firmware on it).
+#
+# Setup, once, in Settings > Secrets and variables > Actions:
+#   secret    API_TOKEN     the same value as API_TOKEN in include/secrets.h (the tests send it to the board)
+#   secret    OTA_PASSWORD  the same value as OTA_PASSWORD in include/secrets.h. The board must ALREADY accept this
+#                           password, because the upload that installs the new firmware is itself authenticated with
+#                           the password of the firmware currently on the board.
+#   variable  VIZ_BOARD     optional: the board's address, if it is not the upload_port IP in platformio.ini
+#   variable  VIZ_PORT      optional: the board's serial port (e.g. COM3). With it the reboot / flash-persistence
+#                           checks reset the board over USB; without it they restart it with POST /api/reboot.
+#
+# The board must be on Wi-Fi and already running firmware with the OTA code (flash that once over USB).
+# Not run here: test_udp_audio.js, which needs a special build (-DAUDIO_USE_UDP) flashed first.
+name: hardware
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+# Only one run at a time may use the board.
+concurrency:
+  group: hardware-board
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  board:
+    name: Flash and test the board
+    # Not for pull requests from forks: they would run untrusted code on the self-hosted runner.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, board]
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Empty values are treated as "not set" by the tests.
+      VIZ_BOARD: ${{ vars.VIZ_BOARD }}
+      VIZ_PORT: ${{ vars.VIZ_PORT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # include/secrets.h is gitignored. It is needed twice: the firmware build embeds both values, and the tests
+      # read API_TOKEN. The values go through environment variables, not into the script text, so they are never
+      # echoed in the log. (platformio.ini's ota_auth.py reads OTA_PASSWORD from this file for the upload.)
+      - name: Write include/secrets.h
+        env:
+          API_TOKEN: ${{ secrets.API_TOKEN }}
+          OTA_PASSWORD: ${{ secrets.OTA_PASSWORD }}
+        run: |
+          # A stray CR/LF (easy to paste into a secret) would end up inside the string literal, so drop them.
+          API_TOKEN=$(printf '%s' "$API_TOKEN" | tr -d '\r\n')
+          OTA_PASSWORD=$(printf '%s' "$OTA_PASSWORD" | tr -d '\r\n')
+          test -n "$API_TOKEN" || { echo "secret API_TOKEN is not set"; exit 1; }
+          test -n "$OTA_PASSWORD" || { echo "secret OTA_PASSWORD is not set"; exit 1; }
+          printf '#pragma once\n#define OTA_PASSWORD "%s"\n#define API_TOKEN "%s"\n' "$OTA_PASSWORD" "$API_TOKEN" > include/secrets.h
+      - name: Check PlatformIO
+        run: pio --version
+      # Install the code under test, so the result is about what was pushed and not about whatever the board
+      # happened to be running. Firmware first (the board restarts when it finishes), then the web files.
+      - name: Flash firmware over Wi-Fi
+        run: |
+          if [ -n "$VIZ_BOARD" ]; then pio run -e ota -t upload --upload-port "$VIZ_BOARD"; else pio run -e ota -t upload; fi
+      - name: Wait for the board to come back
+        run: |
+          sleep 8
+          node -e "const { get, sleep } = require('./test/hardware/board_common.js'); (async () => { for (let i = 0; i < 90; i++) { if ((await get('/api/status')).status === 200) return; await sleep(1000); } console.log('FAIL: the board did not come back after the firmware upload'); process.exit(1); })()"
+      - name: Flash web files over Wi-Fi
+        run: |
+          if [ -n "$VIZ_BOARD" ]; then pio run -e ota -t uploadfs --upload-port "$VIZ_BOARD"; else pio run -e ota -t uploadfs; fi
+      - name: Wait for the board to come back (again)
+        run: |
+          sleep 8
+          node -e "const { get, sleep } = require('./test/hardware/board_common.js'); (async () => { for (let i = 0; i < 90; i++) { if ((await get('/api/status')).status === 200) return; await sleep(1000); } console.log('FAIL: the board did not come back after the web files upload'); process.exit(1); })()"
+      - name: API and guard tests
+        run: node test/hardware/test_board_api.js
+      - name: Board tests (guard, flash saving, reboot)
+        run: node test/hardware/test_board.js
+      - name: Remove secrets.h
+        if: always()
+        run: rm -f include/secrets.h
