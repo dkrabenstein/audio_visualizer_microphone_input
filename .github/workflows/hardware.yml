@@ -96,6 +96,8 @@ jobs:
           node -e "const { get, sleep } = require('./test/hardware/board_common.js'); (async () => { for (let i = 0; i < 90; i++) { if ((await get('/api/status')).status === 200) return; await sleep(1000); } console.log('FAIL: the board did not come back after the web files upload'); process.exit(1); })()"
       - name: API and guard tests
         run: node test/hardware/test_board_api.js
+      - name: Per-strip tests (strip=N on select, power and white)
+        run: node test/hardware/test_board_strips.js
       - name: Board tests (guard, flash saving, reboot)
         run: node test/hardware/test_board.js
       - name: Remove secrets.h
