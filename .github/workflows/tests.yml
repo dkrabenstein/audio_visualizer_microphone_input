@@ -6,7 +6,8 @@
 #   firmware  the real firmware still compiles for the ESP32-S3 (the tests above only build the logic on the host)
 #
 # Not run here: the on-board tests in test/hardware/, which need the physical board. They have their own workflow,
-# hardware.yml, which runs on a self-hosted runner next to the board (by hand, and on pushes to main).
+# hardware.yml, which flashes the board and runs on a self-hosted runner next to it (by hand, on pushes to main, and
+# on pull requests from branches of this repository, never on pull requests from forks).
 name: tests
 
 on:
