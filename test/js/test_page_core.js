@@ -6,7 +6,7 @@ const { compile } = require('./load_compiler.js');
 const { suite } = require('./testkit.js');
 const t = suite('page core');
 
-const { PRESETS, ADVANCED_SLOT } = loadScript('presets.js', ['PRESETS', 'ADVANCED_SLOT']);
+const { PRESETS, STRIP_SLOT_FIRST, PRESET_FIRST_SLOT } = loadScript('presets.js', ['PRESETS', 'STRIP_SLOT_FIRST', 'PRESET_FIRST_SLOT']);
 
 // A board that remembers the patterns uploaded to it, so the page sees them on its next /api/slots.
 function statefulBoard(initial = []) {
@@ -108,34 +108,59 @@ const newBoard = initial => { const b = statefulBoard(initial); return b.init(b)
     p.close();
   });
 
-  await t.test('Custom tab: Send uploads to the Custom slot, selects it, and reports ops and depth', async () => {
+  await t.test('Custom tab: "Set all" writes the formula into every strip slot and selects each on its own strip', async () => {
     const p = await loadPage();
     await p.type('#expr', '0.5+0.5*sin(tau*x)');
     p.forgetCalls();
-    await p.click('#send');
-    const up = p.to('/api/pattern', 'POST')[0], sel = p.to('/api/select', 'POST')[0];
-    t.ok(up && sel, 'both requests were made');
-    const body = JSON.parse(up.body);
-    t.eq([body.slot, body.name, body.abi], [ADVANCED_SLOT, 'advanced', 1], 'goes to the Custom slot as "advanced", ABI 1');
-    t.eq(body.code, compile('0.5+0.5*sin(tau*x)'), 'the bytecode is what compiler.js produces');
-    t.eq(sel.body, 'slot=' + ADVANCED_SLOT, 'then that slot is selected');
-    t.eq(p.text('#status'), '✓ uploaded: ' + body.code.length + ' ops, depth 3', 'status shows the board\'s answer');
+    await p.click('#custom-all');
+    const ups = p.to('/api/pattern', 'POST').map(c => JSON.parse(c.body));
+    t.eq(ups.map(b => [b.slot, b.name, b.abi]), [0, 1, 2, 3].map(n => [STRIP_SLOT_FIRST + n, 'advanced', 1]), 'one upload per strip slot, named "advanced", ABI 1');
+    t.ok(ups.every(b => JSON.stringify(b.code) === JSON.stringify(compile('0.5+0.5*sin(tau*x)'))), 'the bytecode is what compiler.js produces');
+    t.eq(p.to('/api/select', 'POST').map(c => c.body), ['slot=0&strip=0', 'slot=1&strip=1', 'slot=2&strip=2', 'slot=3&strip=3'], 'each strip selects its own slot');
+    t.eq(p.text('#status'), '✓ all strips set: ' + ups[0].code.length + ' ops, depth 3', 'status shows the board answer');
     p.close();
   });
 
-  await t.test('Custom tab: Send refuses a broken expression and shows a board error', async () => {
+  await t.test('Custom tab: "Set single strip" asks which strip and changes only that one', async () => {
+    const p = await loadPage();
+    await p.type('#expr', '0.5+0.5*sin(tau*x)');
+    p.forgetCalls();
+    await p.click('#custom-one');
+    t.ok(p.$('#strip-dlg').hasAttribute('open'), 'the chooser opens');
+    t.eq(p.calls.length, 0, 'nothing is sent while choosing');
+    await p.click('#strip-dlg [data-strip="3"]');
+    await p.flush();
+    t.eq(p.to('/api/pattern', 'POST').map(c => JSON.parse(c.body).slot), [3], 'only strip 4 slot is written');
+    t.eq(p.to('/api/select', 'POST').map(c => c.body), ['slot=3&strip=3'], 'and selected on that strip only');
+    t.ok(/^✓ strip 4 set:/.test(p.text('#status')), 'status names the strip as strip 4');
+    p.forgetCalls();
+    await p.click('#custom-one');
+    await p.click('#strip-dlg-cancel');
+    t.eq(p.calls.length, 0, 'cancelling sends nothing');
+    p.close();
+  });
+
+  await t.test('Custom tab: the old Upload and Refresh buttons are gone', async () => {
+    const p = await loadPage();
+    t.ok(!p.$('#send') && !p.$('#refresh'), 'no #send or #refresh');
+    t.ok(p.$('#custom-all').classList.contains('primary') && p.$('#custom-one').classList.contains('secondary'), 'solid blue for all strips, outlined blue for a single strip');
+    p.close();
+  });
+
+  await t.test('Custom tab: a broken expression is refused and a board error is shown', async () => {
     const p = await loadPage();
     await p.type('#expr', '1+');
     p.forgetCalls();
-    await p.click('#send');
+    await p.click('#custom-all');
     t.eq(p.to('/api/pattern').length, 0, 'nothing is sent for a broken expression');
     t.eq(p.text('#status'), '✗ fix the expression first', 'the person is told');
     p.close();
     const q = await loadPage({ routes: { 'POST /api/pattern': () => json({ error: 'program rejected' }, 400) } });
     await q.type('#expr', '1+2');
-    await q.click('#send');
-    t.eq(q.text('#status'), '✗ device: program rejected', 'the board\'s error text is shown');
-    t.eq(q.to('/api/select').length, 0, 'and the slot is not selected');
+    await q.click('#custom-all');
+    t.eq(q.text('#status'), '✗ device: program rejected', 'the board error text is shown');
+    t.eq(q.to('/api/select').length, 0, 'and nothing is selected');
+    t.ok(!q.$('#custom-all').disabled, 'the buttons are usable again');
     q.close();
   });
 
@@ -147,10 +172,10 @@ const newBoard = initial => { const b = statefulBoard(initial); return b.init(b)
     p.close();
   });
 
-  await t.test('empty board: all presets go to slots 0..6, as background requests, and /api/select is never called', async () => {
+  await t.test('empty board: all presets go to their own slots (from the first preset slot), as background requests, and /api/select is never called', async () => {
     const b = newBoard();
     const p = await loadPage({ routes: b.routes });
-    t.eq(b.posted.map(x => x.slot), PRESETS.map((_, n) => n), 'one upload per preset, to its own slot, in order');
+    t.eq(b.posted.map(x => x.slot), PRESETS.map((_, n) => PRESET_FIRST_SLOT + n), 'one upload per preset, to its own slot, in order');
     t.eq(b.posted.map(x => x.name), PRESETS.map(x => x.name), 'with the preset names');
     t.ok(b.posted.every(x => x.background), 'all marked as background (so they never raise the token dialog)');
     t.ok(b.posted.every((x, n) => JSON.stringify(x.code) === JSON.stringify(compile(PRESETS[n].expr)) && x.abi === 1), 'with the compiled code');
@@ -178,7 +203,7 @@ const newBoard = initial => { const b = statefulBoard(initial); return b.init(b)
 
   await t.test('a board error during upload is shown with the preset name', async () => {
     const p = await loadPage({ routes: { 'GET /api/slots': () => json({ slots: [] }),
-      'POST /api/pattern': req => (JSON.parse(req.body).slot === 2 ? json({ error: 'too long' }, 400) : json({ ok: true })) } });
+      'POST /api/pattern': req => (JSON.parse(req.body).slot === PRESET_FIRST_SLOT + 2 ? json({ error: 'too long' }, 400) : json({ ok: true })) } });
     t.eq(p.text('#status'), '✗ preset upload: ' + PRESETS[2].name + ': too long', 'names the failing preset');
     t.eq(p.$('#status').className, 'err', 'styled as an error');
     p.close();

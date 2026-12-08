@@ -103,6 +103,10 @@
         <div id="wheel-marker"></div>
       </div>
       <div id="basic-status">choose a colour on the wheel</div>
+      <div class="setRow">
+        <button class="primary" id="colour-all" disabled>Set all</button>
+        <button class="secondary" id="colour-one" disabled>Set single strip</button>
+      </div>
     </div>
 
     <div class="panel">
@@ -115,6 +119,10 @@
         <span id="white-readout" style="display:none"></span>
       </div>
       <div id="white-status" class="meta"></div>
+      <div class="setRow">
+        <button class="primary" id="white-all">Set all</button>
+        <button class="secondary" id="white-one">Set single strip</button>
+      </div>
     </div>
 
     <div class="panel">
@@ -127,6 +135,18 @@
         </div>
       </div>
     </div>
+
+    <div class="panel">
+      <label>power</label>
+      <div class="stripBtns">
+        <button class="switch" id="pwr-strip-0" data-pwr-strip="0" aria-pressed="false">Strip 1</button>
+        <button class="switch" id="pwr-strip-1" data-pwr-strip="1" aria-pressed="false">Strip 2</button>
+        <button class="switch" id="pwr-strip-2" data-pwr-strip="2" aria-pressed="false">Strip 3</button>
+        <button class="switch" id="pwr-strip-3" data-pwr-strip="3" aria-pressed="false">Strip 4</button>
+      </div>
+      <div id="strip-power-status" class="meta strip-power-status"></div>
+    </div>
+
   </div>
 </div>
 
@@ -147,6 +167,17 @@
 
     <div id="pat-status"></div>
     <div class="cards" id="cards"></div>
+
+    <div class="panel" style="margin-top:14px">
+      <label>power</label>
+      <div class="stripBtns">
+        <button class="switch" id="pat-pwr-strip-0" data-pwr-strip="0" aria-pressed="false">Strip 1</button>
+        <button class="switch" id="pat-pwr-strip-1" data-pwr-strip="1" aria-pressed="false">Strip 2</button>
+        <button class="switch" id="pat-pwr-strip-2" data-pwr-strip="2" aria-pressed="false">Strip 3</button>
+        <button class="switch" id="pat-pwr-strip-3" data-pwr-strip="3" aria-pressed="false">Strip 4</button>
+      </div>
+      <div id="pat-strip-power-status" class="meta strip-power-status"></div>
+    </div>
   </div>
 </div>
 
@@ -205,8 +236,8 @@
     <label>preview</label>
     <canvas id="cv" width="600" height="70"></canvas>
     <div class="row" style="margin-top:12px;justify-content:center">
-      <button class="primary" id="send">Upload &amp; activate</button>
-      <button id="refresh">Refresh Device</button>
+      <button class="primary" id="custom-all">Set all</button>
+      <button class="secondary" id="custom-one">Set single strip</button>
     </div>
   </div>
 
@@ -220,6 +251,17 @@
         </div>
       </div>
     </div>
+
+  <div class="panel">
+    <label>power</label>
+    <div class="stripBtns">
+      <button class="switch" id="cus-pwr-strip-0" data-pwr-strip="0" aria-pressed="false">Strip 1</button>
+      <button class="switch" id="cus-pwr-strip-1" data-pwr-strip="1" aria-pressed="false">Strip 2</button>
+      <button class="switch" id="cus-pwr-strip-2" data-pwr-strip="2" aria-pressed="false">Strip 3</button>
+      <button class="switch" id="cus-pwr-strip-3" data-pwr-strip="3" aria-pressed="false">Strip 4</button>
+    </div>
+    <div id="cus-strip-power-status" class="meta strip-power-status"></div>
+  </div>
 
 </div>
 
@@ -346,10 +388,23 @@
 
 </div>
 
+<!-- Outside every tab on purpose: a modal dialog inside a hidden tab is invisible but still blocks the page. -->
+  <dialog id="strip-dlg" aria-labelledby="strip-dlg-title">
+    <div id="strip-dlg-title">Which strip?</div>
+    <div class="stripBtns">
+      <button type="button" data-strip="0">Strip 1</button>
+      <button type="button" data-strip="1">Strip 2</button>
+      <button type="button" data-strip="2">Strip 3</button>
+      <button type="button" data-strip="3">Strip 4</button>
+    </div>
+    <div class="dlgfoot"><button type="button" id="strip-dlg-cancel">Cancel</button></div>
+  </dialog>
+
 <script src="compiler.js"></script>
 <script src="presets.js"></script>
 <script src="fastled.js"></script>
 <script src="core.js"></script>
+<script src="api.js"></script>
 <script src="tabs.js"></script>
 <script src="setup.js"></script>
 </body>

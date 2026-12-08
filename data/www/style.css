@@ -47,8 +47,7 @@ select{-webkit-appearance:none;appearance:none;padding-right:34px;
 .cards{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}   /* a short last row (the 7th card) is centred */
 .cards .card{flex:0 1 calc((100% - 28px) / 3);min-width:250px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;
-      padding:10px;cursor:pointer;transition:border-color .15s}
-.card:hover{border-color:var(--acc)}
+      padding:10px;transition:border-color .15s}
 .card.active{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
 .card canvas{height:64px;margin-bottom:8px}
 .card .title{font-weight:600;font-size:13px;margin-bottom:2px;color:var(--acc)}
@@ -111,7 +110,10 @@ button:disabled{opacity:.4;cursor:default}
 .swatch{display:block;border:1px dashed var(--line);background:transparent}
 .homegrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:26px}
 #meter{height:90px}
-button.switch[aria-pressed="true"]{background:var(--acc);color:#0b0c10;border-color:var(--acc);font-weight:600}
+/* Colour meaning: blue = an action (solid for "all strips", outlined for "single strip"); green = a strip or the lights are on. */
+button.secondary{background:#0b0c10;color:var(--acc);border-color:var(--acc)}
+button.secondary:hover{background:#142036}
+button.switch[aria-pressed="true"]{background:var(--ok);color:#0b0c10;border-color:var(--ok);font-weight:600}
 @media (max-width:640px){.homegrid{grid-template-columns:1fr}}
 .briRow input[type=range]{flex:0 1 70%}
 .swbox{flex:1;display:flex;justify-content:center;align-items:center}
@@ -126,7 +128,7 @@ details.fold:not([open])>summary{margin-bottom:0!important}
    colour square / Lights on button, sits at the vertical middle of the card. The extra space
    equals the label's height + margin above the row (the white card already has 8px below it). */
 .panel:has(.swbox){padding-bottom:46px}
-.panel:has(#white-temp){padding-bottom:38px}
+.panel:has(#white-temp){padding-bottom:14px}   /* the Set buttons sit below the slider, so no extra room is needed */
 #white-swatch{display:inline-block;width:36px;height:36px;border-radius:6px;border:1px solid var(--line);background:#222;flex:none}
 #white-readout{font-size:14px}
 /* Home page: live sound / quick controls cards */
@@ -173,3 +175,15 @@ details.fold>summary:hover{color:var(--fg)!important}
   .briRow{gap:8px}
   .briRow .switch{min-width:72px!important}   /* the on/off button's inline min-width pushed the row past 320px */
 }
+
+/* Basic tab: the Set buttons, the per-strip power card and the strip chooser */
+.setRow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+/* Pattern cards: the two buttons share one row, side by side; their text wraps if the card is narrow. */
+.card .setRow{flex-wrap:nowrap}
+.card .setRow button{flex:1 1 0;min-width:0;padding:8px 6px;font-size:13px;line-height:1.25}
+.stripBtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:480px){.stripBtns{grid-template-columns:1fr 1fr}}
+#strip-dlg{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:18px;max-width:min(92vw,420px);width:100%}
+#strip-dlg::backdrop{background:rgba(0,0,0,.6)}
+#strip-dlg-title{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc);margin-bottom:12px}
+.dlgfoot{display:flex;justify-content:flex-end;margin-top:14px}

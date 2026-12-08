@@ -7,19 +7,21 @@ const { compile, evalCode } = require('./load_compiler.js');
 let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) pass++; else { fail++; console.log('FAIL:', m); } };
 
-const { PRESETS, PRESET_FIRST_SLOT, ADVANCED_SLOT, BASIC_SLOT, WHITE_MIN_K, WHITE_MAX_K, whiteRGB, whiteName } =
+const { PRESETS, PRESET_FIRST_SLOT, STRIP_SLOT_FIRST, NUM_STRIP_SLOTS, WHITE_MIN_K, WHITE_MAX_K, whiteRGB, whiteName } =
   loadScript('presets.js',
-    ['PRESETS', 'PRESET_FIRST_SLOT', 'ADVANCED_SLOT', 'BASIC_SLOT', 'WHITE_MIN_K', 'WHITE_MAX_K', 'whiteRGB', 'whiteName']);
+    ['PRESETS', 'PRESET_FIRST_SLOT', 'STRIP_SLOT_FIRST', 'NUM_STRIP_SLOTS', 'WHITE_MIN_K', 'WHITE_MAX_K', 'whiteRGB', 'whiteName']);
 
 // Limits live in the firmware header; read them so the test follows the firmware.
 const ops = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'pattern', 'expr_ops.h'), 'utf8');
 const define = n => Number(new RegExp('#define\\s+' + n + '\\s+(\\d+)').exec(ops)[1]);
+// The slot layout is in slot_store.h; the strip count in strip_config.h.
+const defineIn = (file, n) => Number(new RegExp('#define\\s+' + n + '\\s+(\\d+)').exec(fs.readFileSync(path.join(__dirname, '..', '..', 'src', file), 'utf8'))[1]);
 const NUM_SLOTS = define('EXPR_NUM_SLOTS'), NAME_MAX = define('EXPR_NAME_MAX');
 
 // ---- presets
 ok(Array.isArray(PRESETS) && PRESETS.length > 0, 'PRESETS is a non-empty array');
 ok(new Set(PRESETS.map(p => p.name)).size === PRESETS.length, 'preset names are unique');
-ok(PRESETS[0].name === 'audio_reactive', 'slot 0 is the firmware default, audio_reactive');
+ok(PRESETS[0].name === 'audio_reactive', 'the first preset is the firmware default, audio_reactive');
 
 const contexts = [];
 for (let k = 0; k < 40; k++) {
@@ -45,11 +47,12 @@ for (const p of PRESETS) {
 }
 
 // ---- slots
-ok(PRESET_FIRST_SLOT === 0, 'presets start at slot 0');
-ok(PRESET_FIRST_SLOT + PRESETS.length - 1 < ADVANCED_SLOT, 'presets do not run into the Custom slot');
-ok(ADVANCED_SLOT !== BASIC_SLOT, 'Custom and Basic use different slots');
-ok(BASIC_SLOT >= PRESET_FIRST_SLOT + PRESETS.length, 'Basic slot is not a preset slot');
-ok(ADVANCED_SLOT < NUM_SLOTS && BASIC_SLOT < NUM_SLOTS, 'special slots exist on the board (' + NUM_SLOTS + ' slots)');
+// Layout must match slot_store.h: per-strip slots 0..3, presets from 4.
+ok(STRIP_SLOT_FIRST === defineIn('pattern/slot_store.h', 'STRIP_SLOT_FIRST'), 'per-strip slots start where the firmware says');
+ok(PRESET_FIRST_SLOT === defineIn('pattern/slot_store.h', 'PRESET_SLOT_FIRST'), 'presets start where the firmware says');
+ok(NUM_STRIP_SLOTS === defineIn('led/strip_config.h', 'NUM_STRIPS'), 'one slot per strip');
+ok(STRIP_SLOT_FIRST + NUM_STRIP_SLOTS <= PRESET_FIRST_SLOT, 'strip slots sit below the presets');
+ok(PRESET_FIRST_SLOT + PRESETS.length <= NUM_SLOTS, 'the presets fit in the board slots (' + NUM_SLOTS + ' slots)');
 ok(PRESETS.length <= NUM_SLOTS, 'presets fit in the board slots');
 
 // ---- white light

@@ -30,6 +30,15 @@ const TUNING = { floors: [-78, -80, -84, -86, -85, -89, -92, -95], margin: 5, mi
     p.close();
   });
 
+  await t.test('Strips: rows are numbered 1 to 4, like the strip buttons elsewhere', async () => {
+    const p = await loadPage({ routes: { 'GET /api/strips': () => json(STRIPS) } });
+    await openSetup(p);
+    const rows = [...p.document.querySelectorAll('#strip-rows .rangeRow')];
+    t.eq(rows.map(r => r.firstElementChild.textContent), ['strip 1', 'strip 2', 'strip 3', 'strip 4'], 'row labels');
+    t.eq(rows.map(r => r.querySelector('input[type=number]').getAttribute('aria-label')), ['LEDs on strip 1', 'LEDs on strip 2', 'LEDs on strip 3', 'LEDs on strip 4'], 'accessible labels');
+    p.close();
+  });
+
   await t.test('Strips: changing a count sends all four counts and the flags', async () => {
     let seen = null;
     const p = await loadPage({ routes: { 'GET /api/strips': () => json(STRIPS), 'POST /api/strips': req => { seen = JSON.parse(req.body); return json({ ok: true }); } } });
