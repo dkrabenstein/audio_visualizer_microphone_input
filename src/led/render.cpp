@@ -40,7 +40,7 @@ volatile uint32_t g_evalUs = 0;
 // ---------------------------------------------------------------- Core 1 Task (Renderer)
 static void renderTask(void *) {
     static float bandsSnapshot[8];
-    static ExprProgram progSnapshot;
+    static ExprProgram progSnapshot[NUM_STRIPS];   // each strip's own program
     uint32_t lastFpsMs = millis();
     uint32_t frameCount = 0;
 
@@ -48,9 +48,8 @@ static void renderTask(void *) {
         g_renderStage = 1;
         const uint32_t t0 = micros();
 
-        // Latch the active program once per frame
-        ram_store_snapshot(&progSnapshot);
-        const ExprProgram *prog = &progSnapshot;
+        // Latch every strip's active program once per frame
+        ram_store_snapshot(progSnapshot);
 
         ExprCtx c {};
         c.t = (float)(millis() % 3600000UL) / 1000.0f;
@@ -65,13 +64,14 @@ static void renderTask(void *) {
 
         StripConfig sc;
         strip_config_get(&sc);   // counts / direction can change from the web UI between frames
-        const uint16_t whiteK = g_whiteK;    // read once so one frame is never half pattern, half white
-        const CRGB whiteRGB = whiteK ? kelvinToRGB(whiteK) : CRGB(0, 0, 0);
 
         for (int s = 0; s < NUM_STRIPS; s++) {
             c.idx = (float)s;
             const uint16_t count = sc.count[s];
             CRGB* strip = g_leds[s];
+            // Read once per strip, so one strip is never half pattern, half white (or half off) within a frame.
+            const bool on = g_stripOn[s];
+            const uint16_t whiteK = g_whiteK[s];
 
             // Growing: start sending the extra LEDs this frame (they are rendered just below).
             if (count > g_outCount[s]) {
@@ -81,9 +81,12 @@ static void renderTask(void *) {
 
             const float invN = strip_inv_span(count);
 
-            if (whiteK) {
-                fill_solid(strip, count, whiteRGB);   // white light: no pattern to evaluate
+            if (!on) {
+                fill_solid(strip, count, CRGB(0, 0, 0));   // this strip is off: black, nothing to evaluate
+            } else if (whiteK) {
+                fill_solid(strip, count, kelvinToRGB(whiteK));   // white light: no pattern to evaluate
             } else {
+                const ExprProgram *prog = &progSnapshot[s];
                 for (uint16_t i = 0; i < count; i++) {
                     // x runs 0..1 from the first LED, or from the last one when reversed.
                     c.x = strip_x(i, count, sc.reversed[s] != 0, invN);
@@ -102,8 +105,9 @@ static void renderTask(void *) {
         g_evalUs = micros() - t0;
 
         // Applied here, in the render task, so every FastLED call stays on Core 1.
-        // "Off" is brightness 0 (all LEDs black); the chosen percentage is kept for when it is back on.
-        const uint32_t pct = g_lightsOn ? g_brightnessPct : 0;
+        // One brightness for all strips. A strip that is off was filled with black above, so it needs no
+        // brightness of its own (FastLED has a single global brightness).
+        const uint32_t pct = g_brightnessPct;
         FastLED.setBrightness((uint8_t)((pct * MAX_BRIGHTNESS + 50) / 100));
         g_renderStage = 2;
         FastLED.show();

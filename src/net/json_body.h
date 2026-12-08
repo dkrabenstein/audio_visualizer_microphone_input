@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include "net/param_parse.h"
+#include "led/strip_mask.h"
 
 // ---- Form / query parameters (the small POST routes: /api/select, /api/white, /api/power, /api/brightness) ----
 
@@ -43,6 +44,16 @@ static inline bool require_int_param(AsyncWebServerRequest *r, const char *name,
         return false;
     }
     return true;
+}
+
+// The optional `strip` parameter (0..3) of /api/select, /api/white and /api/power, as a strip mask (see strip_mask.h):
+// absent means every strip. Answers 400 itself, and returns false, if it is present but not a strip number.
+static inline bool require_strip_mask(AsyncWebServerRequest *r, uint8_t *mask) {
+    String v;
+    const bool given = get_param(r, "strip", v);
+    if (parse_strip_mask(given ? v.c_str() : nullptr, mask)) return true;
+    send_error(r, String("strip must be 0-") + (NUM_STRIPS - 1) + " (or left out for all strips)");
+    return false;
 }
 
 static inline void reject_empty_body(AsyncWebServerRequest *r) {

@@ -2,31 +2,39 @@
 #include <Preferences.h>
 #include "pattern/slot_store.h"
 #include "pattern/slot_blob.h"
+#include "led/strip_mask.h"
 
 // ---------------------------------------------------------------- RAM Pattern Storage
 static RamSlot g_slots[NUM_SLOTS] = {};
-static uint8_t g_activeSlot = 0;
+static uint8_t g_active[NUM_STRIPS] = {};   // the slot each strip shows; set to DEFAULT_SLOT in slot_store_begin()
 
-// Guards g_slots[].program: the HTTP handler (Core 0) can overwrite the slot
-// the render task (Core 1) is reading. Held only for a ~520 byte copy.
+// Flash namespace for the saved slots. The first firmware used "slots" with a different slot layout (presets in
+// 0..6, Custom in 7, Basic in 8). Reading those under the new numbers would put old presets into strip slots, so the
+// new layout saves to its own namespace and never reads or erases the old one.
+#define SLOT_NVS_NAMESPACE "slots2"
+
+// Guards g_slots[].program and g_active[]: the HTTP handler (Core 0) can overwrite a slot
+// the render task (Core 1) is reading, or re-point strips. Held only for four ~520 byte copies.
 static portMUX_TYPE g_slotMux = portMUX_INITIALIZER_UNLOCKED;
 
-// Copies the active program out under the lock, so a half-written upload
-// can never reach expr_eval().
-void ram_store_snapshot(ExprProgram* out) {
+// Copies every strip's active program out under one lock, so a half-written upload can never reach expr_eval()
+// and one frame never mixes the old and new choice for strips that were changed together.
+void ram_store_snapshot(ExprProgram out[NUM_STRIPS]) {
     portENTER_CRITICAL(&g_slotMux);
-    *out = g_slots[g_activeSlot].program;
+    for (int s = 0; s < NUM_STRIPS; s++) out[s] = g_slots[g_active[s]].program;
     portEXIT_CRITICAL(&g_slotMux);
 }
 
-uint8_t ram_store_activeSlot() {
-    return g_activeSlot;
+uint8_t ram_store_activeSlot(uint8_t strip) {
+    return strip < NUM_STRIPS ? g_active[strip] : DEFAULT_SLOT;
 }
 
-bool ram_store_activate(uint8_t slot) {
+bool ram_store_activate(uint8_t stripMask, uint8_t slot) {
     // An unused slot holds an empty program, which expr_eval() must never see.
     if (slot >= NUM_SLOTS || !g_slots[slot].used) return false;
-    g_activeSlot = slot;
+    portENTER_CRITICAL(&g_slotMux);
+    for (int s = 0; s < NUM_STRIPS; s++) if (strip_in_mask(stripMask, s)) g_active[s] = slot;
+    portEXIT_CRITICAL(&g_slotMux);
     return true;
 }
 
@@ -50,7 +58,7 @@ static bool slotPersist(uint8_t slot) {
     const RamSlot& s = g_slots[slot];
     const size_t len = slot_blob_encode(s.name, s.program, blob);
     Preferences pr;
-    if (!pr.begin("slots", false)) return false;
+    if (!pr.begin(SLOT_NVS_NAMESPACE, false)) return false;
     char key[8];
     snprintf(key, sizeof(key), "s%u", (unsigned)slot);
     const size_t n = pr.putBytes(key, blob, len);
@@ -63,7 +71,7 @@ static bool slotPersist(uint8_t slot) {
 static bool slotLoad(uint8_t slot) {
     uint8_t blob[SLOT_BLOB_MAX];
     Preferences pr;
-    if (!pr.begin("slots", true)) return false;
+    if (!pr.begin(SLOT_NVS_NAMESPACE, true)) return false;
     char key[8];
     snprintf(key, sizeof(key), "s%u", (unsigned)slot);
     const size_t len = pr.getBytes(key, blob, sizeof(blob));
@@ -107,7 +115,9 @@ bool ram_store_save(uint8_t slot, const char* name, const ExprProgram* p) {
 const RamSlot& slot_store_get(uint8_t slot) { return g_slots[slot]; }
 
 void slot_store_begin() {
-    // Slot 0: audio-reactive default, in RAM. The renderer maps the result to hue, so
+    for (int s = 0; s < NUM_STRIPS; s++) g_active[s] = DEFAULT_SLOT;
+
+    // The default slot (DEFAULT_SLOT, 4): audio-reactive, in RAM. The renderer maps the result to hue, so
     //   hue = 0.3*x + 0.03*t + bass + 1.5*level
     // i.e. a slowly drifting rainbow along each strip whose colours swing with the
     // music (bass shifts the hue, overall loudness shifts it further).
@@ -127,8 +137,8 @@ void slot_store_begin() {
     defProg.ops[11] = { OP_MUL, 0.0f };
     defProg.ops[12] = { OP_ADD, 0.0f };
     expr_validate(&defProg);
-    ram_store_put(0, "audio_reactive", &defProg);   // RAM only; a saved slot 0 replaces it below
+    ram_store_put(DEFAULT_SLOT, "audio_reactive", &defProg);   // RAM only; a saved copy of this slot replaces it below
 
-    // Bring back patterns saved before the last reboot. A saved slot 0 replaces the default above.
+    // Bring back patterns saved before the last reboot. A saved copy of the default slot replaces the default above.
     for (uint8_t i = 0; i < NUM_SLOTS; i++) slotLoad(i);
 }
