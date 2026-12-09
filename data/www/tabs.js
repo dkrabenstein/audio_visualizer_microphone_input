@@ -130,7 +130,7 @@
     allB.className = 'primary';
     allB.onclick = function () { choose(n, null); };
     var oneB = document.createElement('button');
-    oneB.textContent = 'Set single strip';
+    oneB.textContent = 'Set one strip';
     oneB.className = 'secondary';
     oneB.onclick = async function () {
       if (choosing) return;
@@ -209,7 +209,7 @@ function pickStrip() {
     marker.style.display = 'block';
   }
 
-  // Picking a colour only chooses it. The lights change when "Set all" or "Set single strip" is
+  // Picking a colour only chooses it. The lights change when "Set all" or "Set one strip" is
   // pressed, which sends "constant hue" to its own slot and selects it on one strip or all of them.
   var chosen = null, busy = false;
   var allBtn = document.getElementById('colour-all'), oneBtn = document.getElementById('colour-one');
@@ -543,7 +543,7 @@ function pickStrip() {
 })();
 
 // ---- white light (Basic tab): warm <-> cool slider ----
-// The slider only chooses a temperature. The lights change when "Set all" or "Set single strip" is pressed.
+// The slider only chooses a temperature. The lights change when "Set all" or "Set one strip" is pressed.
 (function () {
   var slider = document.getElementById('white-temp');
   var swatch = document.getElementById('white-swatch');

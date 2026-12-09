@@ -52,7 +52,7 @@
           'border-radius:8px;padding:18px;max-width:min(92vw,420px);width:100%';
         dlg.innerHTML =
           '<form method="dialog">' +
-          '<label style="display:block;font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc,#60a5fa);margin-bottom:8px">API token needed</label>' +
+          '<label style="display:block;font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc,#5094e1);margin-bottom:8px">API token needed</label>' +
           '<div style="font-size:14px;line-height:1.4;margin-bottom:10px">This board only accepts changes from devices that know its token. ' +
           'Enter the <b>API_TOKEN</b> value from <code>include/secrets.h</code>. It is saved in this browser, so you only do this once.</div>' +
           '<div id="tok-note" style="font-size:13px;color:var(--err,#f87171);min-height:18px;margin-bottom:6px"></div>' +

@@ -451,7 +451,7 @@
         var target = (live && audio) ? Math.max(0, Math.min(1, audio.bands[i] || 0)) : 0;
         shown[i] += (target - shown[i]) * (target > shown[i] ? 0.5 : 0.15);   // fast up, slow down
         var h = shown[i] * (base0 - top), x = gap + i * (bw + gap);
-        g.fillStyle = (typeof fastledCss === 'function') ? fastledCss(i / 9) : '#60a5fa';
+        g.fillStyle = (typeof fastledCss === 'function') ? fastledCss(i / 9) : '#5094e1';
         g.fillRect(x, base0 - h, bw, Math.max(2, h));
         g.fillStyle = '#8b90a4';
         g.fillText('band ' + i, x + bw / 2, H - 6);

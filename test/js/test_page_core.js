@@ -121,7 +121,7 @@ const newBoard = initial => { const b = statefulBoard(initial); return b.init(b)
     p.close();
   });
 
-  await t.test('Custom tab: "Set single strip" asks which strip and changes only that one', async () => {
+  await t.test('Custom tab: "Set one strip" asks which strip and changes only that one', async () => {
     const p = await loadPage();
     await p.type('#expr', '0.5+0.5*sin(tau*x)');
     p.forgetCalls();

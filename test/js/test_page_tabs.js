@@ -44,10 +44,10 @@ const mouse = (p, type, x, y) => p.window.MouseEvent && new p.window.MouseEvent(
   const allOn = slot => () => json({ slots: boardSlots(), active: slot, on: true, brightness: 80,
     strips: [0, 1, 2, 3].map(() => ({ active: slot, on: true, white: null })) });
 
-  await t.test('Patterns: every card has "Set all" and "Set single strip" buttons', async () => {
+  await t.test('Patterns: every card has "Set all" and "Set one strip" buttons', async () => {
     const p = await loadPage();
     const cards = [...p.document.querySelectorAll('#cards .card')];
-    t.ok(cards.every(c => [...c.querySelectorAll('.setRow button')].map(b => b.textContent).join('|') === 'Set all|Set single strip'), 'both buttons on all ' + cards.length + ' cards');
+    t.ok(cards.every(c => [...c.querySelectorAll('.setRow button')].map(b => b.textContent).join('|') === 'Set all|Set one strip'), 'both buttons on all ' + cards.length + ' cards');
     p.close();
   });
 
@@ -95,7 +95,7 @@ const mouse = (p, type, x, y) => p.window.MouseEvent && new p.window.MouseEvent(
     p.close();
   });
 
-  await t.test('Patterns: "Set single strip" asks which strip, then selects the preset on that strip only', async () => {
+  await t.test('Patterns: "Set one strip" asks which strip, then selects the preset on that strip only', async () => {
     const p = await loadPage();
     p.forgetCalls();
     await p.click(cardBtn(3, 2));
@@ -202,7 +202,7 @@ const mouse = (p, type, x, y) => p.window.MouseEvent && new p.window.MouseEvent(
     p.close();
   });
 
-  await t.test('Basic: "Set single strip" asks which strip, then selects the colour on that strip only', async () => {
+  await t.test('Basic: "Set one strip" asks which strip, then selects the colour on that strip only', async () => {
     const p = await loadPage();
     await tapUp(p);
     p.forgetCalls();
@@ -270,7 +270,7 @@ const mouse = (p, type, x, y) => p.window.MouseEvent && new p.window.MouseEvent(
     p.close();
   });
 
-  await t.test('White: "Set single strip" sends the temperature to the chosen strip only', async () => {
+  await t.test('White: "Set one strip" sends the temperature to the chosen strip only', async () => {
     const p = await loadPage({ routes: { 'POST /api/white': () => json({ ok: true }) } });
     await p.type(slider, '5000');
     p.forgetCalls();

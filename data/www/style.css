@@ -1,7 +1,7 @@
 :root{--bg:#0e0f13;--panel:#171922;--line:#282b38;--fg:#e6e8ef;--dim:#a9aec2;
-      --ok:#4ade80;--warn:#facc15;--err:#f87171;--acc:#60a5fa}
+      --ok:#4ade80;--warn:#facc15;--err:#f87171;--acc:#5094e1}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);background:linear-gradient(180deg,#0a1428 0%,#101322 45%,#121317 100%) fixed;min-height:100vh;color:var(--fg);
+body{margin:0;background:var(--bg);background:linear-gradient(180deg,#0a1428 0%,#0c2326 55%,#0d2a1c 100%) fixed;min-height:100vh;color:var(--fg);
      font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
 .wrap{max-width:860px;margin:0 auto;padding:20px}
 h1{font-size:19px;font-weight:600;letter-spacing:.04em;margin:0 0 4px}
@@ -17,11 +17,11 @@ input[type=text]:focus,input[type=password]:focus{outline:none;border-color:var(
 #status.ok{color:var(--ok)} #status.err{color:var(--err)}
 canvas{width:100%;height:70px;display:block;border-radius:5px;background:#000}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-button{background:#222634;border:1px solid var(--line);color:var(--fg);
-       padding:8px 14px;border-radius:5px;cursor:pointer;font:inherit}
+button{background:#2e3446;border:1px solid var(--line);color:var(--fg);
+       padding:8px 14px;border-radius:5px;cursor:pointer;font:inherit;font-weight:700}
 button:hover{border-color:var(--acc)}
 button.primary{background:var(--acc);color:#0b0c10;border-color:var(--acc);
-       font-weight:600}
+       font-weight:700}
 select{background:#0b0c10;border:1px solid var(--line);color:var(--fg);
        padding:8px;border-radius:5px;font:inherit}
 /* The browser's own arrow sits hard against the right edge, so it is replaced by one drawn 12px in. */
@@ -111,9 +111,12 @@ button:disabled{opacity:.4;cursor:default}
 .homegrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:26px}
 #meter{height:90px}
 /* Colour meaning: blue = an action (solid for "all strips", outlined for "single strip"); green = a strip or the lights are on. */
-button.secondary{background:#0b0c10;color:var(--acc);border-color:var(--acc)}
-button.secondary:hover{background:#142036}
-button.switch[aria-pressed="true"]{background:var(--ok);color:#0b0c10;border-color:var(--ok);font-weight:600}
+/* "Set one strip" style: grey fill, blue outline and text. The Setup tab's non-primary buttons use it too. */
+button.secondary,#tab-setup button:not(.primary){background:#3b4157;color:var(--acc);border-color:var(--acc)}
+button.secondary:hover,#tab-setup button:not(.primary):hover{background:#464d66}
+button.secondary:disabled,#tab-setup button:not(.primary):disabled{background:#3b4157}
+/* On: a deep green that is easy on the eyes in a dark room (the bright --ok green is kept for status text). */
+button.switch[aria-pressed="true"]{background:#1f6b3f;color:#e8f5ec;border-color:#2c8a55;font-weight:700}
 @media (max-width:640px){.homegrid{grid-template-columns:1fr}}
 .briRow input[type=range]{flex:0 1 70%}
 .swbox{flex:1;display:flex;justify-content:center;align-items:center}
@@ -178,9 +181,13 @@ details.fold>summary:hover{color:var(--fg)!important}
 
 /* Basic tab: the Set buttons, the per-strip power card and the strip chooser */
 .setRow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
-/* Pattern cards: the two buttons share one row, side by side; their text wraps if the card is narrow. */
-.card .setRow{flex-wrap:nowrap}
-.card .setRow button{flex:1 1 0;min-width:0;padding:8px 6px;font-size:13px;line-height:1.25}
+/* Pattern cards: the buttons sit at the bottom of the card (cards in a row are equally tall), side by side,
+   at the same text size as the Basic page; the text wraps if the card is narrow. */
+.card{display:flex;flex-direction:column}
+.card .setRow{flex-wrap:nowrap;margin-top:auto;padding-top:12px}
+.card .setRow button{flex:1 1 0;min-width:0;padding:8px 4px;font-size:15px;line-height:1.25}
+/* "Set all" is only as wide as its text; "Set one strip" takes the rest of the row. */
+.card .setRow button:first-child{flex:0 0 auto;padding:8px 16px}
 .stripBtns{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 @media (max-width:480px){.stripBtns{grid-template-columns:1fr 1fr}}
 #strip-dlg{background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:18px;max-width:min(92vw,420px);width:100%}

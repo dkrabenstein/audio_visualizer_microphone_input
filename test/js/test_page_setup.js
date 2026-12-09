@@ -30,6 +30,13 @@ const TUNING = { floors: [-78, -80, -84, -86, -85, -89, -92, -95], margin: 5, mi
     p.close();
   });
 
+  await t.test('Microphone tuning: Save to board comes before Calibrate', async () => {
+    const p = await loadPage({ routes: { 'GET /api/strips': () => json(STRIPS) } });
+    const ids = [...p.$('#tune-save').parentElement.children].map(b => b.id);
+    t.eq(ids, ['tune-save', 'tune-cal', 'tune-reset'], 'button order');
+    p.close();
+  });
+
   await t.test('Strips: rows are numbered 1 to 4, like the strip buttons elsewhere', async () => {
     const p = await loadPage({ routes: { 'GET /api/strips': () => json(STRIPS) } });
     await openSetup(p);
