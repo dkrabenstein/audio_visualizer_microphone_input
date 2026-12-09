@@ -65,20 +65,9 @@ spectrum bars (tested)
 bass bloom (tested)
 .55 + 12*sat(bass*level*.5)*tri(x)
 
-Gaps that matter more than refactoring
-- Hardware check: the route split, JSON handler and LED buffer changes have only been built, not run on the board. This is the most important open item.
-- Browser check: the split page hasn't been tried in a real browser against the board. I don't have a board right now. Is there a way to do this?
 
-Update main to relect the online version. Make a new branch from main called feature/independent-strips and checkout the branch. Push the branch to online and set it as the upstream branch.
+What will be the limiting factor for the current sent to the LEDs for this project
 
-- Per-strip patterns.
-Add firmware capability for changing each LED strip independently
-
-basic page: add buttons that say "Set all strips" and "Set single strip" at the bottom of the colour and white cards. The "Set all strips" button should set all strips to the selected colour/shade. The lights should not change until either the "Set all strips" and "Set single strip" button is pressed. Clicking the "Set single strip" button should prompt a pop up that let's you select from one of the 4 strips.
-
-pattern page: add the "Set all strips" and "Set single strip" buttons at the bottom of each patern card. Make the buttons have the same style and functionality of the buttons on the basic page
-
-custom page: Add "Set all strips" and "Set single strip" buttons to replace the upload button
 
 make sure website looks good
 

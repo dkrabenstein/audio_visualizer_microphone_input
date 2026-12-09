@@ -110,8 +110,8 @@
     var r = document.createElement('div');
     r.className = 'rangeRow';
     r.style.marginBottom = '8px';
-    r.innerHTML = '<span style="min-width:70px">strip ' + i + '</span>' +
-      '<input type="number" min="1" max="300" step="1" value="100" aria-label="LEDs on strip ' + i + '" ' +
+    r.innerHTML = '<span style="min-width:70px">strip ' + (i + 1) + '</span>' +
+      '<input type="number" min="1" max="300" step="1" value="100" aria-label="LEDs on strip ' + (i + 1) + '" ' +
       'style="width:88px;background:#0b0c10;border:1px solid var(--line);color:var(--fg);padding:6px 8px;border-radius:5px;font:inherit">' +
       '<label style="display:flex;align-items:center;gap:6px;margin:0;text-transform:none;letter-spacing:0;font-size:12px;color:var(--fg);cursor:pointer">' +
       '<input type="checkbox" style="accent-color:var(--acc)"> reverse orientation</label>';
@@ -451,7 +451,7 @@
         var target = (live && audio) ? Math.max(0, Math.min(1, audio.bands[i] || 0)) : 0;
         shown[i] += (target - shown[i]) * (target > shown[i] ? 0.5 : 0.15);   // fast up, slow down
         var h = shown[i] * (base0 - top), x = gap + i * (bw + gap);
-        g.fillStyle = (typeof fastledCss === 'function') ? fastledCss(i / 9) : '#60a5fa';
+        g.fillStyle = (typeof fastledCss === 'function') ? fastledCss(i / 9) : '#5094e1';
         g.fillRect(x, base0 - h, bw, Math.max(2, h));
         g.fillStyle = '#8b90a4';
         g.fillText('band ' + i, x + bw / 2, H - 6);

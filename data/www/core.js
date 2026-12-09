@@ -52,7 +52,7 @@
           'border-radius:8px;padding:18px;max-width:min(92vw,420px);width:100%';
         dlg.innerHTML =
           '<form method="dialog">' +
-          '<label style="display:block;font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc,#60a5fa);margin-bottom:8px">API token needed</label>' +
+          '<label style="display:block;font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--acc,#5094e1);margin-bottom:8px">API token needed</label>' +
           '<div style="font-size:14px;line-height:1.4;margin-bottom:10px">This board only accepts changes from devices that know its token. ' +
           'Enter the <b>API_TOKEN</b> value from <code>include/secrets.h</code>. It is saved in this browser, so you only do this once.</div>' +
           '<div id="tok-note" style="font-size:13px;color:var(--err,#f87171);min-height:18px;margin-bottom:6px"></div>' +
@@ -337,34 +337,44 @@ function frame() {
 requestAnimationFrame(frame);
 
 // --- Send bytecode directly to ESP32 HTTP Server ---
-$('#send').onclick = async () => {
-  if (!code) { $('#status').textContent = '\u2717 fix the expression first'; return; }
-  const slot = ADVANCED_SLOT;
-  const name = 'advanced';
-
+// Each strip has its own slot (strip N -> slot N, see presets.js), so the expression is written into the slot of
+// each strip it is for and selected on that strip only: setting one strip never changes another.
+let customBusy = false;
+async function sendCustom(strip) {
+  if (!code) { $('#status').className = ''; $('#status').textContent = '\u2717 fix the expression first'; return; }
+  if (customBusy) return;
+  customBusy = true;
+  $('#custom-all').disabled = $('#custom-one').disabled = true;
+  const targets = (strip === null || strip === undefined) ? [0, 1, 2, 3] : [strip];
   try {
-    const r = await fetch(apiBase() + '/api/pattern', {
-      method: 'POST', 
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(toPayload(name, slot, code))
-    });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || r.status);
-    
-    await fetch(apiBase() + '/api/select', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'slot=' + slot 
-    });
-
+    let j = null;
+    for (const s of targets) {
+      const slot = STRIP_SLOT_FIRST + s;
+      const r = await fetch(apiBase() + '/api/pattern', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(toPayload('advanced', slot, code))
+      });
+      j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      await vizApi.select(slot, s);
+    }
     $('#status').className = 'ok';
     $('#status').textContent =
-      '\u2713 uploaded: ' + j.ops + ' ops, depth ' + j.depth;
+      '\u2713 ' + stripName(strip) + ' set: ' + j.ops + ' ops, depth ' + j.depth;
     poll();
   } catch (e) {
     $('#status').className = 'err';
     $('#status').textContent = '\u2717 device: ' + e.message;
   }
+  customBusy = false;
+  $('#custom-all').disabled = $('#custom-one').disabled = false;
+}
+$('#custom-all').onclick = () => sendCustom(null);
+$('#custom-one').onclick = async () => {
+  if (customBusy) return;
+  const strip = await pickStrip();
+  if (strip !== null) sendCustom(strip);
 };
 
 let presetHealAt = 0;
@@ -384,7 +394,6 @@ async function poll() {
   }
 }
 
-$('#refresh').onclick = poll;
 // Preset links: load an expression into the editor (does not upload it).
 PRESETS.forEach((p, n) => {
   const el = document.createElement('span');

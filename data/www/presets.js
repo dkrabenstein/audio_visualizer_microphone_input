@@ -1,4 +1,4 @@
-// presets.js -- the built-in microphone patterns, uploaded to slots 0-6
+// presets.js -- the built-in microphone patterns, uploaded to slots 4-10
 // whenever the page loads. Slot 0 is 'audio_reactive', the firmware's own default
 // (same formula as in src/pattern/slot_store.cpp), so re-sending it changes nothing.
 //
@@ -59,12 +59,15 @@ const PRESETS = [
   }
 ];
 
-// The seven presets occupy slots 0..6 (slot 0 = the firmware default, re-sent as-is).
-// The Custom tab always uploads to, and runs from, slot 7 -- it has no slot picker.
-const PRESET_FIRST_SLOT = 0;
-const ADVANCED_SLOT = 7;
-// The Basic tab (single colour) uploads to, and runs from, slot 8.
-const BASIC_SLOT = 8;
+// Slot layout -- keep in step with src/pattern/slot_store.h:
+//   0..3   one per strip: strip N's own slot. The Basic tab (single colour) writes strip N's colour to slot N and
+//          selects it on strip N, so changing one strip's colour never changes another strip's.
+//   4..10  the seven presets (slot 4 = the firmware default, re-sent as-is).
+//          The Custom tab writes there too (named "advanced", where Basic's are named "basic").
+//   11..15 free.
+const STRIP_SLOT_FIRST = 0;
+const NUM_STRIP_SLOTS = 4;
+const PRESET_FIRST_SLOT = 4;
 
 // White light (Basic tab). The LEDs have no white chip, so a white is a red/green/blue mix
 // chosen by colour temperature (Tanner Helland's blackbody approximation). Keep whiteRGB() in
